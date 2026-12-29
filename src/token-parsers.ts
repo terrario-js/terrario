@@ -520,13 +520,18 @@ function tokenWithString<U extends string>(value: U): Parser<U> {
 }
 
 function tokenWithRegExp(pattern: RegExp): Parser<string> {
-  const re = RegExp(`^(?:${pattern.source})$`, pattern.flags);
+  // Use the sticky flag instead of `^`/`$`, so that the `m` flag cannot turn
+  // the anchors into line anchors. Drop `g`/`y` so that `lastIndex` cannot
+  // carry over between calls. The whole token must be consumed.
+  const flags = pattern.flags.replace(/[gy]/g, '') + 'y';
+  const re = RegExp(`(?:${pattern.source})`, flags);
   return createParser((input, index, _state) => {
     if (index >= input.length) {
       return failure(index);
     }
+    re.lastIndex = 0;
     const result = re.exec(input[index]);
-    if (result == null) {
+    if (result == null || result[0].length !== input[index].length) {
       return failure(index);
     }
     return success(index + 1, result[0]);
